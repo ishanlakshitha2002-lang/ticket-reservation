@@ -13,6 +13,56 @@
     --shadow: 0 8px 25px rgba(15, 23, 42, 0.07);
 }
 
+/* Dark Mode Theme */
+
+body.dark-mode {
+    --background: #0f172a;
+    --surface: #1e293b;
+    --text: #f1f5f9;
+    --muted: #cbd5e1;
+    --border: #334155;
+    --shadow: 0 8px 25px rgba(0, 0, 0, 0.3);
+}
+
+body.dark-mode .app-header {
+    background: #020617;
+}
+
+body.dark-mode .auth-card,
+body.dark-mode .panel,
+body.dark-mode .event-card,
+body.dark-mode .reservation-card,
+body.dark-mode .stat-card {
+    background: var(--surface);
+    color: var(--text);
+    border-color: var(--border);
+}
+
+body.dark-mode input,
+body.dark-mode select,
+body.dark-mode textarea {
+    background: #0f172a;
+    color: var(--text);
+    border-color: var(--border);
+}
+
+body.dark-mode input::placeholder,
+body.dark-mode textarea::placeholder {
+    color: #94a3b8;
+}
+
+body.dark-mode label,
+body.dark-mode p,
+body.dark-mode h1,
+body.dark-mode h2,
+body.dark-mode h3 {
+    color: var(--text);
+}
+
+body.dark-mode .caption {
+    color: var(--muted);
+}
+
 * {
     margin: 0;
     padding: 0;

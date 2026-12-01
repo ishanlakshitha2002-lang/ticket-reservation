@@ -1364,6 +1364,46 @@ function setupEventListeners() {
         () => logout()
     );
 
+    // Dark mode toggle
+    const themeToggleButton = $("#theme-toggle-btn");
+
+    // Load saved theme
+    const savedTheme = localStorage.getItem("ticketHubTheme");
+
+    if (savedTheme === "dark") {
+        document.body.classList.add("dark-mode");
+        themeToggleButton.textContent = "☀️ Light";
+        themeToggleButton.setAttribute(
+            "aria-label",
+            "Switch to light mode"
+        );
+    }
+
+    // Toggle theme
+    themeToggleButton.addEventListener("click", () => {
+        document.body.classList.toggle("dark-mode");
+
+        const isDarkMode = document.body.classList.contains("dark-mode");
+
+        if (isDarkMode) {
+            themeToggleButton.textContent = "☀️ Light";
+            themeToggleButton.setAttribute(
+                "aria-label",
+                "Switch to light mode"
+            );
+
+            localStorage.setItem("ticketHubTheme", "dark");
+        } else {
+            themeToggleButton.textContent = "🌙 Dark";
+            themeToggleButton.setAttribute(
+                "aria-label",
+                "Switch to dark mode"
+        );
+
+            localStorage.setItem("ticketHubTheme", "light");
+        }
+    });
+
     document.querySelectorAll(".nav-btn").forEach((button) => {
         button.addEventListener("click", () => {
             navigateTo(button.dataset.page);
