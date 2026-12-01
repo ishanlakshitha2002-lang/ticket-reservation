@@ -7,11 +7,15 @@ import com.example.ticket_reservation.service.EventService;
 import jakarta.validation.Valid;
 
 import java.security.Principal;
+
 import java.util.List;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.context.SecurityContextHolder;
+
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -68,11 +72,21 @@ public class EventController {
             @Valid @RequestBody EventRequest request,
             Principal principal) {
 
+        boolean isAdmin = SecurityContextHolder
+                .getContext()
+                .getAuthentication()
+                .getAuthorities()
+                .stream()
+                .anyMatch(authority ->
+                        authority.getAuthority().equals("ROLE_ADMIN")
+                );
+
         return ResponseEntity.ok(
                 eventService.updateEvent(
                         id,
                         request,
-                        principal.getName()
+                        principal.getName(),
+                        isAdmin
                 )
         );
     }
@@ -81,8 +95,7 @@ public class EventController {
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Void> deleteEvent(
-            @PathVariable String id,
-            Principal principal) {
+            @PathVariable String id) {
 
         eventService.deleteEvent(id);
 

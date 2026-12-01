@@ -8,9 +8,9 @@ import com.example.ticket_reservation.exception.ApiException;
 import com.example.ticket_reservation.model.Event;
 
 import com.example.ticket_reservation.repository.EventRepository;
+import com.example.ticket_reservation.repository.ReservationRepository;
 
 import org.springframework.http.HttpStatus;
-
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -19,9 +19,14 @@ import java.util.List;
 public class EventService {
 
     private final EventRepository eventRepository;
+    private final ReservationRepository reservationRepository;
 
-    public EventService(EventRepository eventRepository) {
+    public EventService(
+            EventRepository eventRepository,
+            ReservationRepository reservationRepository) {
+
         this.eventRepository = eventRepository;
+        this.reservationRepository = reservationRepository;
     }
 
     // Create a new event
@@ -87,10 +92,20 @@ public class EventService {
             EventRequest request,
             String organizer) {
 
+        return updateEvent(id, request, organizer, false);
+    }
+
+    // Update event with Admin permission support
+    public EventResponse updateEvent(
+            String id,
+            EventRequest request,
+            String organizer,
+            boolean isAdmin) {
+
         Event event = findEventById(id);
 
-        // Ensure that the event belongs to this organizer
-        if (!event.getOrganizer().equals(organizer)) {
+        // Only the owner or an Admin can update the event
+        if (!isAdmin && !event.getOrganizer().equals(organizer)) {
 
             throw new ApiException(
                     HttpStatus.FORBIDDEN,
@@ -98,7 +113,7 @@ public class EventService {
             );
         }
 
-        // Calculate already reserved seats before updating total seats
+        // Calculate already reserved seats
         int reservedSeats =
                 event.getTotalSeats() - event.getAvailableSeats();
 
@@ -127,15 +142,22 @@ public class EventService {
         return mapToResponse(updatedEvent);
     }
 
-
     // Delete an event
     public void deleteEvent(String id) {
 
         Event event = findEventById(id);
 
+        // Prevent deleting events that have reservations
+        if (reservationRepository.existsByEventId(id)) {
+
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "Cannot delete this event because reservations exist"
+            );
+        }
+
         eventRepository.delete(event);
     }
-
 
     // Find event or throw exception
     private Event findEventById(String id) {
