@@ -1354,6 +1354,16 @@ function setupEventListeners() {
         handleLogin
     );
 
+    // Demo account auto-fill buttons
+    document.querySelectorAll(".demo-login").forEach((button) => {
+        button.addEventListener("click", () => {
+            $("#login-username").value = button.dataset.username;
+            $("#login-password").value = button.dataset.password;
+
+            switchAuthTab("login");
+        });
+    });
+
     $("#register-form").addEventListener(
         "submit",
         handleRegister
