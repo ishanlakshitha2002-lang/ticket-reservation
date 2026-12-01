@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#312e81">
+    <title>TicketHub | Ticket Reservation System</title>
+    <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+
+<header class="app-header">
+    <div class="brand">
+        <span class="brand-icon">🎟</span>
+        <span>TicketHub</span>
+    </div>
+    <div class="header-user">
+        <span id="user-info">Not logged in</span>
+        <button id="logout-btn" class="btn btn-danger hidden" type="button">Logout</button>
+    </div>
+</header>
+
+<main class="container">
+
+    <!-- Authentication -->
+    <section id="auth-section" class="auth-section">
+        <div class="auth-card">
+            <div class="auth-heading">
+                <h1>Welcome to TicketHub</h1>
+                <p>Discover events and reserve your tickets.</p>
+            </div>
+
+            <div class="auth-tabs">
+                <button id="login-tab" class="auth-tab active" type="button">Login</button>
+                <button id="register-tab" class="auth-tab" type="button">Register</button>
+            </div>
+
+            <form id="login-form">
+                <div class="form-group">
+                    <label for="login-username">Username</label>
+                    <input type="text" id="login-username"
+                           placeholder="Enter username" autocomplete="username" required>
+                </div>
+                <div class="form-group">
+                    <label for="login-password">Password</label>
+                    <input type="password" id="login-password"
+                           placeholder="Enter password" autocomplete="current-password" required>
+                </div>
+                <button type="submit" class="btn btn-primary full-width">Login</button>
+            </form>
+
+            <form id="register-form" class="hidden">
+                <div class="form-group">
+                    <label for="register-username">Username</label>
+                    <input type="text" id="register-username"
+                           placeholder="Choose username" autocomplete="username" required>
+                </div>
+                <div class="form-group">
+                    <label for="register-fullname">Full Name</label>
+                    <input type="text" id="register-fullname"
+                           placeholder="Enter full name" autocomplete="name" required>
+                </div>
+                <div class="form-group">
+                    <label for="register-password">Password</label>
+                    <input type="password" id="register-password"
+                           placeholder="Choose password (minimum 6 characters)"
+                           autocomplete="new-password" minlength="6" required>
+                </div>
+                <input type="hidden" id="register-role" value="CUSTOMER">
+                <p class="caption">New accounts are registered as Customer accounts.</p>
+                <button type="submit" class="btn btn-primary full-width">Create Account</button>
+            </form>
+
+            <div id="auth-message" class="message hidden" role="alert"></div>
+        </div>
+    </section>
+
+    <!-- Main application -->
+    <section id="app-section" class="hidden">
+
+        <nav class="main-navigation">
+            <button class="nav-btn active" data-page="events-page" type="button">Events</button>
+            <button class="nav-btn" data-page="reservations-page" type="button">Reservations</button>
+            <button class="nav-btn" data-page="jwt-page" type="button">JWT Inspector</button>
+            <button class="nav-btn hidden" id="admin-nav"
+                    data-page="admin-page" type="button">Admin</button>
+        </nav>
+
+        <!-- Events -->
+        <section id="events-page" class="page-section">
+            <div class="page-heading">
+                <div>
+                    <h1>Events</h1>
+                    <p>Find your favourite events and reserve tickets.</p>
+                </div>
+                <button id="new-event-btn" class="btn btn-primary hidden" type="button">
+                    + New Event
+                </button>
+            </div>
+
+            <div class="search-bar">
+                <input type="search" id="event-search" placeholder="Search events...">
+                <button id="search-event-btn" class="btn btn-primary" type="button">Search</button>
+            </div>
+
+            <div id="event-form-container" class="panel hidden">
+                <h2 id="event-form-title">Create Event</h2>
+                <form id="event-form">
+                    <input type="hidden" id="event-id">
+
+                    <div class="form-group">
+                        <label for="event-name">Event Name</label>
+                        <input type="text" id="event-name" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="event-description">Description</label>
+                        <textarea id="event-description" rows="3"></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label for="event-venue">Venue</label>
+                        <input type="text" id="event-venue" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="event-date">Event Date and Time</label>
+                        <input type="datetime-local" id="event-date" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="event-seats">Total Seats</label>
+                        <input type="number" id="event-seats" min="1" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="event-price">Ticket Price</label>
+                        <input type="number" id="event-price" min="0" step="0.01" required>
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">Save Event</button>
+                        <button type="button" id="cancel-event-form" class="btn btn-outline">Cancel</button>
+                    </div>
+                </form>
+            </div>
+
+            <div id="events-list" class="events-grid">
+                <p class="empty-message">Loading events...</p>
+            </div>
+        </section>
+
+        <!-- Reservations -->
+        <section id="reservations-page" class="page-section hidden">
+            <div class="page-heading">
+                <div>
+                    <h1>Reservations</h1>
+                    <p>Manage your ticket reservations.</p>
+                </div>
+            </div>
+
+            <div id="reservation-form-container" class="panel hidden">
+                <h2>Book Tickets</h2>
+                <form id="reservation-form">
+                    <input type="hidden" id="reservation-event-id">
+
+                    <div class="form-group">
+                        <label for="reservation-seats">Number of Seats</label>
+                        <input type="number" id="reservation-seats"
+                               min="1" max="10" value="1" required>
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">Confirm Reservation</button>
+                        <button type="button" id="cancel-reservation-form"
+                                class="btn btn-outline">Cancel</button>
+                    </div>
+                </form>
+            </div>
+
+            <div id="reservations-list">
+                <p class="empty-message">No reservations loaded.</p>
+            </div>
+        </section>
+
+        <!-- JWT Inspector -->
+        <section id="jwt-page" class="page-section hidden">
+            <div class="page-heading">
+                <div>
+                    <h1>JWT Inspector</h1>
+                    <p>Inspect and test your JSON Web Token.</p>
+                </div>
+            </div>
+
+            <div class="panel">
+                <div class="form-group">
+                    <label for="jwt-token">JWT Token</label>
+                    <textarea id="jwt-token" rows="5"
+                              placeholder="Your JWT token will appear here..."></textarea>
+                </div>
+
+                <div class="form-actions">
+                    <button id="inspect-jwt-btn" class="btn btn-primary" type="button">
+                        Decode JWT
+                    </button>
+                    <button id="tamper-jwt-btn" class="btn btn-danger" type="button">
+                        Tamper Token
+                    </button>
+                </div>
+
+                <h3>JWT Payload</h3>
+                <pre id="jwt-payload" class="code-output">No token inspected.</pre>
+                <div id="jwt-message" class="message hidden" role="status"></div>
+            </div>
+        </section>
+
+        <!-- Admin -->
+        <section id="admin-page" class="page-section hidden">
+            <div class="page-heading">
+                <div>
+                    <h1>Administration</h1>
+                    <p>Manage users and system statistics.</p>
+                </div>
+            </div>
+
+            <div id="admin-stats" class="stats-grid">
+                <p class="empty-message">Loading statistics...</p>
+            </div>
+
+            <div class="panel">
+                <h2>User Management</h2>
+                <div id="users-list">
+                    <p class="empty-message">Loading users...</p>
+                </div>
+            </div>
+        </section>
+
+    </section>
+</main>
+
+<div id="global-message" class="global-message hidden"
+     role="status" aria-live="polite"></div>
+
+<script src="/assets/app.js"></script>
+</body>
+</html>
