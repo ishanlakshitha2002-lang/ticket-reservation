@@ -2,7 +2,6 @@ package com.example.ticket_reservation.security;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-
 import org.springframework.http.HttpMethod;
 
 import org.springframework.security.authentication.AuthenticationManager;
@@ -22,9 +21,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
-
     private final JsonAuthenticationEntryPoint authenticationEntryPoint;
-
     private final JsonAccessDeniedHandler accessDeniedHandler;
 
     public SecurityConfig(
@@ -42,94 +39,99 @@ public class SecurityConfig {
             throws Exception {
 
         http
-            // Disable CSRF
             .csrf(csrf -> csrf.disable())
 
-            // Stateless session management
             .sessionManagement(session ->
-                    session.sessionCreationPolicy(
-                            SessionCreationPolicy.STATELESS
-                    )
+                session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
             )
 
-            // Custom JSON error handlers
             .exceptionHandling(exception -> exception
-                    .authenticationEntryPoint(authenticationEntryPoint)
-                    .accessDeniedHandler(accessDeniedHandler)
+                .authenticationEntryPoint(authenticationEntryPoint)
+                .accessDeniedHandler(accessDeniedHandler)
             )
 
-            // API authorization rules
             .authorizeHttpRequests(auth -> auth
 
-                    // Public authentication endpoints
-                    .requestMatchers("/api/auth/**").permitAll()
+                // Public frontend files
+                .requestMatchers(
+                    "/",
+                    "/index.html",
+                    "/assets/**",
+                    "/favicon.ico"
+                ).permitAll()
 
-                    // Event endpoints
-                    .requestMatchers(
-                            HttpMethod.GET,
-                            "/api/events",
-                            "/api/events/**"
-                    ).authenticated()
+                // Public authentication endpoints
+                .requestMatchers("/api/auth/**").permitAll()
 
-                    .requestMatchers(
-                            HttpMethod.POST,
-                            "/api/events"
-                    ).hasAnyRole("ADMIN", "ORGANIZER")
+                // Public event viewing
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/events",
+                    "/api/events/**"
+                ).permitAll()
 
-                    .requestMatchers(
-                            HttpMethod.PUT,
-                            "/api/events/**"
-                    ).hasAnyRole("ADMIN", "ORGANIZER")
+                // Event management
+                .requestMatchers(
+                    HttpMethod.POST,
+                    "/api/events"
+                ).hasAnyRole("ADMIN", "ORGANIZER")
 
-                    .requestMatchers(
-                            HttpMethod.DELETE,
-                            "/api/events/**"
-                    ).hasRole("ADMIN")
+                .requestMatchers(
+                    HttpMethod.PUT,
+                    "/api/events/**"
+                ).hasAnyRole("ADMIN", "ORGANIZER")
 
-                    // Reservation endpoints
-                    .requestMatchers(
-                            HttpMethod.POST,
-                            "/api/reservations"
-                    ).hasRole("CUSTOMER")
+                .requestMatchers(
+                    HttpMethod.DELETE,
+                    "/api/events/**"
+                ).hasRole("ADMIN")
 
-                    .requestMatchers(
-                            HttpMethod.GET,
-                            "/api/reservations/my"
-                    ).hasRole("CUSTOMER")
+                // Reservation management
+                .requestMatchers(
+                    HttpMethod.POST,
+                    "/api/reservations"
+                ).hasRole("CUSTOMER")
 
-                    .requestMatchers(
-                            HttpMethod.GET,
-                            "/api/reservations"
-                    ).hasAnyRole("ADMIN", "ORGANIZER")
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/reservations/my"
+                ).hasRole("CUSTOMER")
 
-                    .requestMatchers(
-                            HttpMethod.DELETE,
-                            "/api/reservations/**"
-                    ).hasAnyRole("CUSTOMER", "ADMIN")
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/reservations"
+                ).hasAnyRole("ADMIN", "ORGANIZER")
 
-                    // Admin endpoints
-                    .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                .requestMatchers(
+                    HttpMethod.PUT,
+                    "/api/reservations/**"
+                ).hasAnyRole("CUSTOMER", "ADMIN")
 
-                    // All other requests require authentication
-                    .anyRequest().authenticated()
+                .requestMatchers(
+                    HttpMethod.DELETE,
+                    "/api/reservations/**"
+                ).hasAnyRole("CUSTOMER", "ADMIN")
+
+                // Admin endpoints
+                .requestMatchers("/api/admin/**").hasRole("ADMIN")
+
+                // Other requests require authentication
+                .anyRequest().authenticated()
             )
 
-            // Add JWT filter
             .addFilterBefore(
-                    jwtAuthenticationFilter,
-                    UsernamePasswordAuthenticationFilter.class
+                jwtAuthenticationFilter,
+                UsernamePasswordAuthenticationFilter.class
             );
 
         return http.build();
     }
 
-    // Password encoder
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
 
-    // Authentication manager
     @Bean
     public AuthenticationManager authenticationManager(
             AuthenticationConfiguration configuration) throws Exception {

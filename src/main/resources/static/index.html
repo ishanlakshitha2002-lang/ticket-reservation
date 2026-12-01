@@ -41,11 +41,13 @@
                     <input type="text" id="login-username"
                            placeholder="Enter username" autocomplete="username" required>
                 </div>
+
                 <div class="form-group">
                     <label for="login-password">Password</label>
                     <input type="password" id="login-password"
                            placeholder="Enter password" autocomplete="current-password" required>
                 </div>
+
                 <button type="submit" class="btn btn-primary full-width">Login</button>
             </form>
 
@@ -55,19 +57,23 @@
                     <input type="text" id="register-username"
                            placeholder="Choose username" autocomplete="username" required>
                 </div>
+
                 <div class="form-group">
                     <label for="register-fullname">Full Name</label>
                     <input type="text" id="register-fullname"
                            placeholder="Enter full name" autocomplete="name" required>
                 </div>
+
                 <div class="form-group">
                     <label for="register-password">Password</label>
                     <input type="password" id="register-password"
                            placeholder="Choose password (minimum 6 characters)"
                            autocomplete="new-password" minlength="6" required>
                 </div>
+
                 <input type="hidden" id="register-role" value="CUSTOMER">
                 <p class="caption">New accounts are registered as Customer accounts.</p>
+
                 <button type="submit" class="btn btn-primary full-width">Create Account</button>
             </form>
 
@@ -93,6 +99,7 @@
                     <h1>Events</h1>
                     <p>Find your favourite events and reserve tickets.</p>
                 </div>
+
                 <button id="new-event-btn" class="btn btn-primary hidden" type="button">
                     + New Event
                 </button>
@@ -103,8 +110,10 @@
                 <button id="search-event-btn" class="btn btn-primary" type="button">Search</button>
             </div>
 
+            <!-- Event Form -->
             <div id="event-form-container" class="panel hidden">
                 <h2 id="event-form-title">Create Event</h2>
+
                 <form id="event-form">
                     <input type="hidden" id="event-id">
 
@@ -112,22 +121,27 @@
                         <label for="event-name">Event Name</label>
                         <input type="text" id="event-name" required>
                     </div>
+
                     <div class="form-group">
                         <label for="event-description">Description</label>
                         <textarea id="event-description" rows="3"></textarea>
                     </div>
+
                     <div class="form-group">
                         <label for="event-venue">Venue</label>
                         <input type="text" id="event-venue" required>
                     </div>
+
                     <div class="form-group">
                         <label for="event-date">Event Date and Time</label>
                         <input type="datetime-local" id="event-date" required>
                     </div>
+
                     <div class="form-group">
                         <label for="event-seats">Total Seats</label>
                         <input type="number" id="event-seats" min="1" required>
                     </div>
+
                     <div class="form-group">
                         <label for="event-price">Ticket Price</label>
                         <input type="number" id="event-price" min="0" step="0.01" required>
@@ -135,7 +149,8 @@
 
                     <div class="form-actions">
                         <button type="submit" class="btn btn-primary">Save Event</button>
-                        <button type="button" id="cancel-event-form" class="btn btn-outline">Cancel</button>
+                        <button type="button" id="cancel-event-form"
+                                class="btn btn-outline">Cancel</button>
                     </div>
                 </form>
             </div>
@@ -154,8 +169,10 @@
                 </div>
             </div>
 
+            <!-- Create Reservation Form -->
             <div id="reservation-form-container" class="panel hidden">
                 <h2>Book Tickets</h2>
+
                 <form id="reservation-form">
                     <input type="hidden" id="reservation-event-id">
 
@@ -168,6 +185,27 @@
                     <div class="form-actions">
                         <button type="submit" class="btn btn-primary">Confirm Reservation</button>
                         <button type="button" id="cancel-reservation-form"
+                                class="btn btn-outline">Cancel</button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Update Reservation Form -->
+            <div id="reservation-update-container" class="panel hidden">
+                <h2>Update Reservation</h2>
+
+                <form id="reservation-update-form">
+                    <input type="hidden" id="update-reservation-id">
+
+                    <div class="form-group">
+                        <label for="update-reservation-seats">New Number of Seats</label>
+                        <input type="number" id="update-reservation-seats"
+                               min="1" max="10" required>
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">Update Reservation</button>
+                        <button type="button" id="cancel-reservation-update"
                                 class="btn btn-outline">Cancel</button>
                     </div>
                 </form>
@@ -198,6 +236,7 @@
                     <button id="inspect-jwt-btn" class="btn btn-primary" type="button">
                         Decode JWT
                     </button>
+
                     <button id="tamper-jwt-btn" class="btn btn-danger" type="button">
                         Tamper Token
                     </button>
@@ -218,12 +257,56 @@
                 </div>
             </div>
 
+            <!-- Statistics -->
             <div id="admin-stats" class="stats-grid">
                 <p class="empty-message">Loading statistics...</p>
             </div>
 
+            <!-- User Update Form -->
+            <div id="admin-user-form-container" class="panel hidden">
+                <h2 id="admin-user-form-title">Update User</h2>
+
+                <form id="admin-user-form">
+                    <input type="hidden" id="admin-user-id">
+
+                    <div class="form-group">
+                        <label for="admin-user-username">Username</label>
+                        <input type="text" id="admin-user-username" readonly>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="admin-user-fullname">Full Name</label>
+                        <input type="text" id="admin-user-fullname" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="admin-user-role">Role</label>
+                        <select id="admin-user-role" required>
+                            <option value="CUSTOMER">Customer</option>
+                            <option value="ORGANIZER">Organizer</option>
+                            <option value="ADMIN">Admin</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="admin-user-password">New Password (Optional)</label>
+                        <input type="password" id="admin-user-password"
+                               minlength="6" autocomplete="new-password"
+                               placeholder="Leave blank to keep current password">
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">Save User</button>
+                        <button type="button" id="cancel-admin-user-form"
+                                class="btn btn-outline">Cancel</button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- User List -->
             <div class="panel">
                 <h2>User Management</h2>
+
                 <div id="users-list">
                     <p class="empty-message">Loading users...</p>
                 </div>

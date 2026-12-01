@@ -1,4 +1,5 @@
 "use strict";
+
 const API_BASE = "/api";
 
 const STORAGE_TOKEN = "tickethub_token";
@@ -7,6 +8,7 @@ const STORAGE_USER = "tickethub_user";
 let authToken = localStorage.getItem(STORAGE_TOKEN);
 let currentUser = null;
 let allEvents = [];
+let allUsers = [];
 let globalMessageTimer = null;
 
 /* -------------------- DOM helpers -------------------- */
@@ -40,7 +42,10 @@ function showGlobalMessage(message, type = "success") {
     showElement(element);
 
     clearTimeout(globalMessageTimer);
-    globalMessageTimer = setTimeout(() => hideElement(element), 4500);
+
+    globalMessageTimer = setTimeout(() => {
+        hideElement(element);
+    }, 4500);
 }
 
 function showAuthMessage(message, type = "error") {
@@ -65,13 +70,17 @@ function formatDate(dateValue) {
     if (!dateValue) return "Date not available";
 
     const date = new Date(dateValue);
-    if (Number.isNaN(date.getTime())) return String(dateValue);
+
+    if (Number.isNaN(date.getTime())) {
+        return String(dateValue);
+    }
 
     return date.toLocaleString();
 }
 
 function formatMoney(value) {
     const amount = Number(value ?? 0);
+
     return new Intl.NumberFormat("en-LK", {
         style: "currency",
         currency: "LKR",
@@ -88,6 +97,34 @@ function getStoredUser() {
     }
 }
 
+function getErrorMessage(error) {
+    if (error.status === 400) {
+        return `Invalid request: ${error.message}`;
+    }
+
+    if (error.status === 401) {
+        return "Your session is invalid or expired. Please login again.";
+    }
+
+    if (error.status === 403) {
+        return "You do not have permission to perform this action.";
+    }
+
+    if (error.status === 404) {
+        return "The requested record could not be found.";
+    }
+
+    if (error.status === 409) {
+        return `Conflict: ${error.message}`;
+    }
+
+    if (error.status >= 500) {
+        return "A server error occurred. Please try again later.";
+    }
+
+    return error.message || "An unexpected error occurred.";
+}
+
 /* -------------------- API helper -------------------- */
 
 async function apiRequest(path, options = {}) {
@@ -95,7 +132,10 @@ async function apiRequest(path, options = {}) {
         ...(options.headers || {})
     };
 
-    if (!(options.body instanceof FormData) && options.body !== undefined) {
+    if (
+        options.body !== undefined &&
+        !(options.body instanceof FormData)
+    ) {
         headers["Content-Type"] = "application/json";
     }
 
@@ -113,7 +153,15 @@ async function apiRequest(path, options = {}) {
         body: options.body
     };
 
-    const response = await fetch(`${API_BASE}${path}`, requestOptions);
+    let response;
+
+    try {
+        response = await fetch(`${API_BASE}${path}`, requestOptions);
+    } catch {
+        throw new Error(
+            "Unable to connect to the server. Check whether the application is running."
+        );
+    }
 
     if (response.status === 204) {
         return null;
@@ -140,13 +188,14 @@ async function apiRequest(path, options = {}) {
         const error = new Error(message);
         error.status = response.status;
         error.data = responseData;
+
         throw error;
     }
 
     return responseData;
 }
 
-/* -------------------- Authentication UI -------------------- */
+/* -------------------- Authentication -------------------- */
 
 function switchAuthTab(tab) {
     const loginForm = $("#login-form");
@@ -159,11 +208,13 @@ function switchAuthTab(tab) {
     if (tab === "register") {
         hideElement(loginForm);
         showElement(registerForm);
+
         registerTab?.classList.add("active");
         loginTab?.classList.remove("active");
     } else {
         showElement(loginForm);
         hideElement(registerForm);
+
         loginTab?.classList.add("active");
         registerTab?.classList.remove("active");
     }
@@ -198,6 +249,14 @@ function logout(showMessage = true) {
     $("#login-password").value = "";
     $("#register-password").value = "";
 
+    allEvents = [];
+    allUsers = [];
+
+    closeEventForm();
+    closeReservationForm();
+    closeReservationUpdateForm();
+    closeAdminUserForm();
+
     if (showMessage) {
         showGlobalMessage("You have been logged out.", "success");
     }
@@ -224,9 +283,13 @@ async function handleLogin(event) {
         $("#login-password").value = "";
 
         await initializeApplication();
-        showGlobalMessage(`Welcome, ${currentUser.fullName}!`, "success");
+
+        showGlobalMessage(
+            `Welcome, ${currentUser.fullName}!`,
+            "success"
+        );
     } catch (error) {
-        showAuthMessage(error.message || "Login failed.", "error");
+        showAuthMessage(getErrorMessage(error), "error");
     }
 }
 
@@ -239,7 +302,10 @@ async function handleRegister(event) {
     const password = $("#register-password").value;
 
     if (password.length < 6) {
-        showAuthMessage("Password must contain at least 6 characters.", "error");
+        showAuthMessage(
+            "Password must contain at least 6 characters.",
+            "error"
+        );
         return;
     }
 
@@ -255,6 +321,7 @@ async function handleRegister(event) {
         });
 
         $("#register-form").reset();
+
         switchAuthTab("login");
         $("#login-username").value = username;
 
@@ -263,7 +330,7 @@ async function handleRegister(event) {
             "success"
         );
     } catch (error) {
-        showAuthMessage(error.message || "Registration failed.", "error");
+        showAuthMessage(getErrorMessage(error), "error");
     }
 }
 
@@ -295,12 +362,15 @@ async function initializeApplication() {
     try {
         await loadEvents();
     } catch (error) {
-        showGlobalMessage(error.message, "error");
+        showGlobalMessage(getErrorMessage(error), "error");
 
         if (error.status === 401) {
             logout(false);
-            showAuthMessage("Your session is invalid or expired. Please login again.", "error");
-            return;
+
+            showAuthMessage(
+                "Your session is invalid or expired. Please login again.",
+                "error"
+            );
         }
     }
 }
@@ -308,21 +378,18 @@ async function initializeApplication() {
 function configureRoleAccess() {
     const role = currentUser?.role;
 
-    // Only ADMIN and ORGANIZER can create events.
     if (role === "ADMIN" || role === "ORGANIZER") {
         showElement($("#new-event-btn"));
     } else {
         hideElement($("#new-event-btn"));
     }
 
-    // Only ADMIN can access the administration page.
     if (role === "ADMIN") {
         showElement($("#admin-nav"));
     } else {
         hideElement($("#admin-nav"));
     }
 
-    // Reservation page is intended for customers and staff.
     const reservationNav = document.querySelector(
         '[data-page="reservations-page"]'
     );
@@ -345,8 +412,14 @@ function navigateTo(pageId) {
 
     if (!allowedPages.includes(pageId)) return;
 
-    if (pageId === "admin-page" && currentUser?.role !== "ADMIN") {
-        showGlobalMessage("You are not authorized to access the admin page.", "error");
+    if (
+        pageId === "admin-page" &&
+        currentUser?.role !== "ADMIN"
+    ) {
+        showGlobalMessage(
+            "You are not authorized to access the admin page.",
+            "error"
+        );
         return;
     }
 
@@ -360,7 +433,10 @@ function navigateTo(pageId) {
 
     showElement(document.getElementById(pageId));
 
-    const activeButton = document.querySelector(`[data-page="${pageId}"]`);
+    const activeButton = document.querySelector(
+        `[data-page="${pageId}"]`
+    );
+
     activeButton?.classList.add("active");
 
     if (pageId === "events-page") {
@@ -380,12 +456,12 @@ async function loadEvents(searchTerm = "") {
     const list = $("#events-list");
     if (!list) return;
 
-    list.innerHTML = '<p class="empty-message">Loading events...</p>';
+    list.innerHTML =
+        '<p class="empty-message">Loading events...</p>';
 
     try {
-        // The current backend exposes GET /api/events.
-        // Search is performed in the browser using the returned event list.
         const events = await apiRequest("/events");
+
         allEvents = Array.isArray(events) ? events : [];
 
         const normalizedSearch = searchTerm.trim().toLowerCase();
@@ -400,7 +476,9 @@ async function loadEvents(searchTerm = "") {
 
         renderEvents(filteredEvents);
     } catch (error) {
-        list.innerHTML = `<p class="empty-message">${escapeHtml(error.message)}</p>`;
+        list.innerHTML =
+            `<p class="empty-message">${escapeHtml(getErrorMessage(error))}</p>`;
+
         throw error;
     }
 }
@@ -409,7 +487,8 @@ function renderEvents(events) {
     const list = $("#events-list");
 
     if (!events.length) {
-        list.innerHTML = '<p class="empty-message">No events found.</p>';
+        list.innerHTML =
+            '<p class="empty-message">No events found.</p>';
         return;
     }
 
@@ -418,15 +497,25 @@ function renderEvents(events) {
     list.innerHTML = events.map((event) => {
         const eventId = escapeHtml(event.id);
         const eventName = escapeHtml(event.name);
-        const description = escapeHtml(event.description || "No description provided.");
+        const description = escapeHtml(
+            event.description || "No description provided."
+        );
         const venue = escapeHtml(event.venue);
-        const organizer = escapeHtml(event.organizer || "Not specified");
+        const organizer = escapeHtml(
+            event.organizer || "Not specified"
+        );
+
         const availableSeats = Number(event.availableSeats ?? 0);
         const totalSeats = Number(event.totalSeats ?? 0);
 
+        // Admin can edit every event.
+        // Organizer can edit only their own events.
         const canEdit =
-            (role === "ORGANIZER" && event.organizer === currentUser.username) ||
-            (role === "ADMIN" && event.organizer === currentUser.username);
+            role === "ADMIN" ||
+            (
+                role === "ORGANIZER" &&
+                event.organizer === currentUser.username
+            );
 
         const canDelete = role === "ADMIN";
 
@@ -435,20 +524,29 @@ function renderEvents(events) {
         if (role === "CUSTOMER") {
             actionButtons += availableSeats > 0
                 ? `<button type="button" class="btn btn-primary"
-                           data-action="book" data-id="${eventId}">Book Tickets</button>`
-                : `<button type="button" class="btn btn-outline" disabled>Sold Out</button>`;
+                           data-action="book"
+                           data-id="${eventId}">Book Tickets</button>`
+                : `<button type="button" class="btn btn-outline" disabled>
+                       Sold Out
+                   </button>`;
         }
 
         if (canEdit) {
             actionButtons += `
                 <button type="button" class="btn btn-outline"
-                        data-action="edit-event" data-id="${eventId}">Edit</button>`;
+                        data-action="edit-event"
+                        data-id="${eventId}">
+                    Edit
+                </button>`;
         }
 
         if (canDelete) {
             actionButtons += `
                 <button type="button" class="btn btn-danger"
-                        data-action="delete-event" data-id="${eventId}">Delete</button>`;
+                        data-action="delete-event"
+                        data-id="${eventId}">
+                    Delete
+                </button>`;
         }
 
         return `
@@ -457,9 +555,15 @@ function renderEvents(events) {
                     <h2>${eventName}</h2>
                     <p>${description}</p>
                     <p><strong>Venue:</strong> ${venue}</p>
-                    <p><strong>Date:</strong> ${escapeHtml(formatDate(event.eventDate))}</p>
-                    <p><strong>Available seats:</strong> ${availableSeats} / ${totalSeats}</p>
-                    <p><strong>Ticket price:</strong> ${escapeHtml(formatMoney(event.ticketPrice))}</p>
+                    <p><strong>Date:</strong>
+                        ${escapeHtml(formatDate(event.eventDate))}
+                    </p>
+                    <p><strong>Available seats:</strong>
+                        ${availableSeats} / ${totalSeats}
+                    </p>
+                    <p><strong>Ticket price:</strong>
+                        ${escapeHtml(formatMoney(event.ticketPrice))}
+                    </p>
                     <p><strong>Organizer:</strong> ${organizer}</p>
                     <div class="form-actions">${actionButtons}</div>
                 </div>
@@ -470,8 +574,11 @@ function renderEvents(events) {
 
 function openEventForm(event = null) {
     $("#event-form").reset();
+
     $("#event-id").value = event?.id || "";
-    $("#event-form-title").textContent = event ? "Update Event" : "Create Event";
+
+    $("#event-form-title").textContent =
+        event ? "Update Event" : "Create Event";
 
     if (event) {
         $("#event-name").value = event.name || "";
@@ -481,12 +588,19 @@ function openEventForm(event = null) {
         $("#event-price").value = event.ticketPrice ?? 0;
 
         if (event.eventDate) {
-            // datetime-local expects YYYY-MM-DDTHH:mm
-            $("#event-date").value = String(event.eventDate).slice(0, 16);
+            const date = new Date(event.eventDate);
+
+            const localDate = new Date(
+                date.getTime() - date.getTimezoneOffset() * 60000
+            );
+
+            $("#event-date").value =
+                localDate.toISOString().slice(0, 16);
         }
     }
 
     showElement($("#event-form-container"));
+
     $("#event-form-container").scrollIntoView({
         behavior: "smooth",
         block: "start"
@@ -495,8 +609,12 @@ function openEventForm(event = null) {
 
 function closeEventForm() {
     hideElement($("#event-form-container"));
-    $("#event-form").reset();
-    $("#event-id").value = "";
+
+    $("#event-form")?.reset();
+
+    if ($("#event-id")) {
+        $("#event-id").value = "";
+    }
 }
 
 async function handleEventSave(event) {
@@ -513,42 +631,76 @@ async function handleEventSave(event) {
         ticketPrice: Number($("#event-price").value)
     };
 
-    if (!eventData.name || !eventData.venue || !eventData.eventDate) {
-        showGlobalMessage("Please complete all required event fields.", "error");
+    if (
+        !eventData.name ||
+        !eventData.venue ||
+        !eventData.eventDate
+    ) {
+        showGlobalMessage(
+            "Please complete all required event fields.",
+            "error"
+        );
         return;
     }
 
-    if (eventData.totalSeats < 1 || eventData.ticketPrice < 0) {
-        showGlobalMessage("Please enter valid seats and ticket price.", "error");
+    if (
+        eventData.totalSeats < 1 ||
+        eventData.ticketPrice < 0
+    ) {
+        showGlobalMessage(
+            "Please enter valid seats and ticket price.",
+            "error"
+        );
         return;
     }
 
     try {
-        await apiRequest(id ? `/events/${encodeURIComponent(id)}` : "/events", {
-            method: id ? "PUT" : "POST",
-            body: JSON.stringify(eventData)
-        });
+        await apiRequest(
+            id
+                ? `/events/${encodeURIComponent(id)}`
+                : "/events",
+            {
+                method: id ? "PUT" : "POST",
+                body: JSON.stringify(eventData)
+            }
+        );
 
         closeEventForm();
-        showGlobalMessage(id ? "Event updated successfully." : "Event created successfully.");
+
+        showGlobalMessage(
+            id
+                ? "Event updated successfully."
+                : "Event created successfully.",
+            "success"
+        );
+
         await loadEvents($("#event-search").value);
     } catch (error) {
-        showGlobalMessage(error.message, "error");
+        showGlobalMessage(getErrorMessage(error), "error");
     }
 }
 
-async function editEvent(eventId) {
-    const event = allEvents.find((item) => String(item.id) === String(eventId));
+function editEvent(eventId) {
+    const event = allEvents.find(
+        (item) => String(item.id) === String(eventId)
+    );
 
     if (!event) {
-        showGlobalMessage("Event not found. Refresh the event list.", "error");
+        showGlobalMessage(
+            "Event not found. Refresh the event list.",
+            "error"
+        );
         return;
     }
 
-    // Backend EventService checks event ownership for updates.
-    if (event.organizer !== currentUser.username) {
+    // Admin can edit all events.
+    // Organizer can edit only their own events.
+    if (
+        currentUser.role !== "ADMIN" &&
+        event.organizer !== currentUser.username
+    ) {
         showGlobalMessage(
-            "The backend only allows an organizer to update their own event.",
+            "You can only edit your own events.",
             "error"
         );
         return;
@@ -558,29 +710,41 @@ async function editEvent(eventId) {
 }
 
 async function deleteEvent(eventId) {
-    const confirmed = window.confirm("Are you sure you want to delete this event?");
+    const confirmed = window.confirm(
+        "Are you sure you want to delete this event?"
+    );
+
     if (!confirmed) return;
 
     try {
-        await apiRequest(`/events/${encodeURIComponent(eventId)}`, {
-            method: "DELETE"
-        });
+        await apiRequest(
+            `/events/${encodeURIComponent(eventId)}`,
+            { method: "DELETE" }
+        );
 
-        showGlobalMessage("Event deleted successfully.");
+        showGlobalMessage(
+            "Event deleted successfully.",
+            "success"
+        );
+
         await loadEvents($("#event-search").value);
     } catch (error) {
-        showGlobalMessage(error.message, "error");
+        showGlobalMessage(getErrorMessage(error), "error");
     }
 }
 
 /* -------------------- Reservations -------------------- */
 
 function openReservationForm(eventId) {
+    navigateTo("reservations-page");
+
     $("#reservation-form").reset();
+
     $("#reservation-event-id").value = eventId;
     $("#reservation-seats").value = 1;
 
     showElement($("#reservation-form-container"));
+
     $("#reservation-form-container").scrollIntoView({
         behavior: "smooth",
         block: "start"
@@ -589,7 +753,7 @@ function openReservationForm(eventId) {
 
 function closeReservationForm() {
     hideElement($("#reservation-form-container"));
-    $("#reservation-form").reset();
+    $("#reservation-form")?.reset();
 }
 
 async function handleReservation(event) {
@@ -599,7 +763,10 @@ async function handleReservation(event) {
     const seats = Number($("#reservation-seats").value);
 
     if (!eventId || seats < 1 || seats > 10) {
-        showGlobalMessage("Please select an event and enter between 1 and 10 seats.", "error");
+        showGlobalMessage(
+            "Please select an event and enter between 1 and 10 seats.",
+            "error"
+        );
         return;
     }
 
@@ -618,9 +785,10 @@ async function handleReservation(event) {
 
         await loadEvents($("#event-search").value);
         await loadReservations();
+
         navigateTo("reservations-page");
     } catch (error) {
-        showGlobalMessage(error.message, "error");
+        showGlobalMessage(getErrorMessage(error), "error");
     }
 }
 
@@ -628,7 +796,8 @@ async function loadReservations() {
     const list = $("#reservations-list");
     if (!list) return;
 
-    list.innerHTML = '<p class="empty-message">Loading reservations...</p>';
+    list.innerHTML =
+        '<p class="empty-message">Loading reservations...</p>';
 
     try {
         let reservations;
@@ -644,9 +813,12 @@ async function loadReservations() {
             reservations = [];
         }
 
-        renderReservations(Array.isArray(reservations) ? reservations : []);
+        renderReservations(
+            Array.isArray(reservations) ? reservations : []
+        );
     } catch (error) {
-        list.innerHTML = `<p class="empty-message">${escapeHtml(error.message)}</p>`;
+        list.innerHTML =
+            `<p class="empty-message">${escapeHtml(getErrorMessage(error))}</p>`;
     }
 }
 
@@ -654,52 +826,160 @@ function renderReservations(reservations) {
     const list = $("#reservations-list");
 
     if (!reservations.length) {
-        list.innerHTML = '<p class="empty-message">No reservations found.</p>';
+        list.innerHTML =
+            '<p class="empty-message">No reservations found.</p>';
         return;
     }
 
     list.innerHTML = reservations.map((reservation) => {
         const isCancelled = reservation.status === "CANCELLED";
-        const canCancel =
-            !isCancelled &&
-            (currentUser?.role === "CUSTOMER" || currentUser?.role === "ADMIN");
 
-        const cancelButton = canCancel
+        const canManage =
+            !isCancelled &&
+            (
+                currentUser?.role === "CUSTOMER" ||
+                currentUser?.role === "ADMIN"
+            );
+
+        const reservationId = escapeHtml(reservation.id);
+
+        const updateButton = canManage
+            ? `<button type="button" class="btn btn-outline"
+                       data-action="edit-reservation"
+                       data-id="${reservationId}"
+                       data-seats="${Number(reservation.seats ?? 1)}">
+                   Update Seats
+               </button>`
+            : "";
+
+        const cancelButton = canManage
             ? `<button type="button" class="btn btn-danger"
                        data-action="cancel-reservation"
-                       data-id="${escapeHtml(reservation.id)}">Cancel Reservation</button>`
+                       data-id="${reservationId}">
+                   Cancel Reservation
+               </button>`
             : "";
 
         return `
             <article class="reservation-card panel">
-                <h3>Reservation ${escapeHtml(reservation.reservationCode)}</h3>
-                <p><strong>Customer:</strong> ${escapeHtml(reservation.customer)}</p>
-                <p><strong>Event ID:</strong> ${escapeHtml(reservation.eventId)}</p>
-                <p><strong>Seats:</strong> ${Number(reservation.seats ?? 0)}</p>
-                <p><strong>Amount:</strong> ${escapeHtml(formatMoney(reservation.amount))}</p>
-                <p><strong>Status:</strong>
-                    <span>${escapeHtml(reservation.status)}</span>
+                <h3>
+                    Reservation ${escapeHtml(reservation.reservationCode)}
+                </h3>
+
+                <p><strong>Customer:</strong>
+                    ${escapeHtml(reservation.customer)}
                 </p>
-                <div class="form-actions">${cancelButton}</div>
+
+                <p><strong>Event ID:</strong>
+                    ${escapeHtml(reservation.eventId)}
+                </p>
+
+                <p><strong>Seats:</strong>
+                    ${Number(reservation.seats ?? 0)}
+                </p>
+
+                <p><strong>Amount:</strong>
+                    ${escapeHtml(formatMoney(reservation.amount))}
+                </p>
+
+                <p><strong>Status:</strong>
+                    ${escapeHtml(reservation.status)}
+                </p>
+
+                <div class="form-actions">
+                    ${updateButton}
+                    ${cancelButton}
+                </div>
             </article>
         `;
     }).join("");
 }
 
-async function cancelReservation(reservationId) {
-    const confirmed = window.confirm("Do you want to cancel this reservation?");
-    if (!confirmed) return;
+/* -------------------- Update Reservation -------------------- */
+
+function openReservationUpdateForm(reservationId, seats) {
+    $("#reservation-update-form").reset();
+
+    $("#update-reservation-id").value = reservationId;
+    $("#update-reservation-seats").value = seats;
+
+    showElement($("#reservation-update-container"));
+
+    $("#reservation-update-container").scrollIntoView({
+        behavior: "smooth",
+        block: "start"
+    });
+}
+
+function closeReservationUpdateForm() {
+    hideElement($("#reservation-update-container"));
+
+    $("#reservation-update-form")?.reset();
+
+    if ($("#update-reservation-id")) {
+        $("#update-reservation-id").value = "";
+    }
+}
+
+async function handleReservationUpdate(event) {
+    event.preventDefault();
+
+    const reservationId = $("#update-reservation-id").value;
+    const seats = Number($("#update-reservation-seats").value);
+
+    if (!reservationId || seats < 1 || seats > 10) {
+        showGlobalMessage(
+            "Please enter a valid number of seats between 1 and 10.",
+            "error"
+        );
+        return;
+    }
 
     try {
-        await apiRequest(`/reservations/${encodeURIComponent(reservationId)}`, {
-            method: "DELETE"
-        });
+        await apiRequest(
+            `/reservations/${encodeURIComponent(reservationId)}`,
+            {
+                method: "PUT",
+                body: JSON.stringify({ seats })
+            }
+        );
 
-        showGlobalMessage("Reservation cancelled successfully.");
+        closeReservationUpdateForm();
+
+        showGlobalMessage(
+            "Reservation updated successfully.",
+            "success"
+        );
+
         await loadReservations();
         await loadEvents($("#event-search").value);
     } catch (error) {
-        showGlobalMessage(error.message, "error");
+        showGlobalMessage(getErrorMessage(error), "error");
+    }
+}
+
+async function cancelReservation(reservationId) {
+    const confirmed = window.confirm(
+        "Do you want to cancel this reservation?"
+    );
+
+    if (!confirmed) return;
+
+    try {
+        await apiRequest(
+            `/reservations/${encodeURIComponent(reservationId)}`,
+            { method: "DELETE" }
+        );
+
+        showGlobalMessage(
+            "Reservation cancelled successfully.",
+            "success"
+        );
+
+        await loadReservations();
+        await loadEvents($("#event-search").value);
+    } catch (error) {
+        showGlobalMessage(getErrorMessage(error), "error");
     }
 }
 
@@ -737,7 +1017,7 @@ async function loadAdminStats() {
         `).join("");
     } catch (error) {
         container.innerHTML =
-            `<p class="empty-message">${escapeHtml(error.message)}</p>`;
+            `<p class="empty-message">${escapeHtml(getErrorMessage(error))}</p>`;
     }
 }
 
@@ -747,8 +1027,11 @@ async function loadUsers() {
     try {
         const users = await apiRequest("/admin/users");
 
-        if (!Array.isArray(users) || users.length === 0) {
-            container.innerHTML = '<p class="empty-message">No users found.</p>';
+        allUsers = Array.isArray(users) ? users : [];
+
+        if (allUsers.length === 0) {
+            container.innerHTML =
+                '<p class="empty-message">No users found.</p>';
             return;
         }
 
@@ -758,19 +1041,194 @@ async function loadUsers() {
                     <strong>Username</strong>
                     <strong>Full Name</strong>
                     <strong>Role</strong>
+                    <strong>Actions</strong>
                 </div>
-                ${users.map((user) => `
-                    <div class="user-row">
-                        <span>${escapeHtml(user.username)}</span>
-                        <span>${escapeHtml(user.fullName)}</span>
-                        <span>${escapeHtml(user.role)}</span>
-                    </div>
-                `).join("")}
+
+                ${allUsers.map((user) => {
+                    const userId = escapeHtml(user.id);
+                    const username = escapeHtml(user.username);
+                    const fullName = escapeHtml(user.fullName);
+                    const role = escapeHtml(user.role);
+
+                    return `
+                        <div class="user-row">
+                            <span>${username}</span>
+                            <span>${fullName}</span>
+                            <span>${role}</span>
+
+                            <div class="form-actions">
+                                <button type="button"
+                                        class="btn btn-outline"
+                                        data-action="edit-user"
+                                        data-id="${userId}">
+                                    Edit
+                                </button>
+
+                                <button type="button"
+                                        class="btn btn-danger"
+                                        data-action="delete-user"
+                                        data-id="${userId}">
+                                    Delete
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                }).join("")}
             </div>
         `;
     } catch (error) {
         container.innerHTML =
-            `<p class="empty-message">${escapeHtml(error.message)}</p>`;
+            `<p class="empty-message">${escapeHtml(getErrorMessage(error))}</p>`;
+    }
+}
+
+/* -------------------- Admin User Update -------------------- */
+
+function openAdminUserForm(user) {
+    $("#admin-user-form").reset();
+
+    $("#admin-user-id").value = user.id;
+    $("#admin-user-username").value = user.username || "";
+    $("#admin-user-fullname").value = user.fullName || "";
+    $("#admin-user-role").value = user.role || "CUSTOMER";
+    $("#admin-user-password").value = "";
+
+    $("#admin-user-form-title").textContent =
+        `Update User: ${user.username}`;
+
+    showElement($("#admin-user-form-container"));
+
+    $("#admin-user-form-container").scrollIntoView({
+        behavior: "smooth",
+        block: "start"
+    });
+}
+
+function closeAdminUserForm() {
+    hideElement($("#admin-user-form-container"));
+
+    $("#admin-user-form")?.reset();
+
+    if ($("#admin-user-id")) {
+        $("#admin-user-id").value = "";
+    }
+}
+
+async function handleAdminUserUpdate(event) {
+    event.preventDefault();
+
+    const userId = $("#admin-user-id").value;
+    const fullName = $("#admin-user-fullname").value.trim();
+    const role = $("#admin-user-role").value;
+    const password = $("#admin-user-password").value;
+
+    if (!userId || !fullName) {
+        showGlobalMessage(
+            "Please enter a valid full name.",
+            "error"
+        );
+        return;
+    }
+
+    if (password && password.length < 6) {
+        showGlobalMessage(
+            "Password must contain at least 6 characters.",
+            "error"
+        );
+        return;
+    }
+
+    const userData = {
+        fullName,
+        role
+    };
+
+    if (password) {
+        userData.password = password;
+    }
+
+    try {
+        await apiRequest(
+            `/admin/users/${encodeURIComponent(userId)}`,
+            {
+                method: "PUT",
+                body: JSON.stringify(userData)
+            }
+        );
+
+        closeAdminUserForm();
+
+        showGlobalMessage(
+            "User updated successfully.",
+            "success"
+        );
+
+        await loadUsers();
+        await loadAdminStats();
+
+        // Refresh locally stored user details if admin edited their own account.
+        if (
+            currentUser &&
+            allUsers.some((user) =>
+                String(user.id) === String(userId) &&
+                user.username === currentUser.username
+            )
+        ) {
+            const updatedUser = allUsers.find(
+                (user) => String(user.id) === String(userId)
+            );
+
+            currentUser.fullName = updatedUser.fullName;
+            currentUser.role = updatedUser.role;
+
+            localStorage.setItem(
+                STORAGE_USER,
+                JSON.stringify(currentUser)
+            );
+
+            $("#user-info").textContent =
+                `${currentUser.fullName} (${currentUser.role})`;
+
+            configureRoleAccess();
+        }
+    } catch (error) {
+        showGlobalMessage(getErrorMessage(error), "error");
+    }
+}
+
+/* -------------------- Admin User Delete -------------------- */
+
+async function deleteUser(userId) {
+    const user = allUsers.find(
+        (item) => String(item.id) === String(userId)
+    );
+
+    if (!user) {
+        showGlobalMessage("User not found.", "error");
+        return;
+    }
+
+    const confirmed = window.confirm(
+        `Are you sure you want to delete user "${user.username}"?`
+    );
+
+    if (!confirmed) return;
+
+    try {
+        await apiRequest(
+            `/admin/users/${encodeURIComponent(userId)}`,
+            { method: "DELETE" }
+        );
+
+        showGlobalMessage(
+            "User deleted successfully.",
+            "success"
+        );
+
+        await loadUsers();
+        await loadAdminStats();
+    } catch (error) {
+        showGlobalMessage(getErrorMessage(error), "error");
     }
 }
 
@@ -796,7 +1254,9 @@ function decodeJwt(token) {
     const parts = token.trim().split(".");
 
     if (parts.length !== 3) {
-        throw new Error("Invalid JWT format. A JWT must contain three parts.");
+        throw new Error(
+            "Invalid JWT format. A JWT must contain three parts."
+        );
     }
 
     const header = JSON.parse(base64UrlDecode(parts[0]));
@@ -828,7 +1288,9 @@ function inspectJwt() {
             "success"
         );
     } catch (error) {
-        $("#jwt-payload").textContent = "Unable to decode JWT.";
+        $("#jwt-payload").textContent =
+            "Unable to decode JWT.";
+
         showJwtMessage(error.message, "error");
     }
 }
@@ -840,13 +1302,17 @@ async function tamperJwt() {
     const parts = token.split(".");
 
     if (parts.length !== 3) {
-        showJwtMessage("Please enter a valid three-part JWT first.", "error");
+        showJwtMessage(
+            "Please enter a valid three-part JWT first.",
+            "error"
+        );
         return;
     }
 
-    // Change one character in the signature to invalidate the JWT.
     const signature = parts[2];
-    const replacement = signature.charAt(0) === "A" ? "B" : "A";
+    const replacement =
+        signature.charAt(0) === "A" ? "B" : "A";
+
     parts[2] = replacement + signature.slice(1);
 
     const tamperedToken = parts.join(".");
@@ -873,13 +1339,30 @@ async function tamperJwt() {
 /* -------------------- Event listeners -------------------- */
 
 function setupEventListeners() {
-    $("#login-tab").addEventListener("click", () => switchAuthTab("login"));
-    $("#register-tab").addEventListener("click", () => switchAuthTab("register"));
+    $("#login-tab").addEventListener(
+        "click",
+        () => switchAuthTab("login")
+    );
 
-    $("#login-form").addEventListener("submit", handleLogin);
-    $("#register-form").addEventListener("submit", handleRegister);
+    $("#register-tab").addEventListener(
+        "click",
+        () => switchAuthTab("register")
+    );
 
-    $("#logout-btn").addEventListener("click", () => logout());
+    $("#login-form").addEventListener(
+        "submit",
+        handleLogin
+    );
+
+    $("#register-form").addEventListener(
+        "submit",
+        handleRegister
+    );
+
+    $("#logout-btn").addEventListener(
+        "click",
+        () => logout()
+    );
 
     document.querySelectorAll(".nav-btn").forEach((button) => {
         button.addEventListener("click", () => {
@@ -887,13 +1370,27 @@ function setupEventListeners() {
         });
     });
 
-    $("#new-event-btn").addEventListener("click", () => openEventForm());
-    $("#event-form").addEventListener("submit", handleEventSave);
-    $("#cancel-event-form").addEventListener("click", closeEventForm);
+    /* Event listeners */
 
-    $("#search-event-btn").addEventListener("click", () => {
-        loadEvents($("#event-search").value);
-    });
+    $("#new-event-btn").addEventListener(
+        "click",
+        () => openEventForm()
+    );
+
+    $("#event-form").addEventListener(
+        "submit",
+        handleEventSave
+    );
+
+    $("#cancel-event-form").addEventListener(
+        "click",
+        closeEventForm
+    );
+
+    $("#search-event-btn").addEventListener(
+        "click",
+        () => loadEvents($("#event-search").value)
+    );
 
     $("#event-search").addEventListener("keydown", (event) => {
         if (event.key === "Enter") {
@@ -903,29 +1400,120 @@ function setupEventListeners() {
     });
 
     $("#events-list").addEventListener("click", (event) => {
-        const button = event.target.closest("button[data-action]");
+        const button = event.target.closest(
+            "button[data-action]"
+        );
+
         if (!button) return;
 
         const action = button.dataset.action;
         const id = button.dataset.id;
 
-        if (action === "book") openReservationForm(id);
-        if (action === "edit-event") editEvent(id);
-        if (action === "delete-event") deleteEvent(id);
+        if (action === "book") {
+            openReservationForm(id);
+        }
+
+        if (action === "edit-event") {
+            editEvent(id);
+        }
+
+        if (action === "delete-event") {
+            deleteEvent(id);
+        }
     });
 
-    $("#reservation-form").addEventListener("submit", handleReservation);
-    $("#cancel-reservation-form").addEventListener("click", closeReservationForm);
+    /* Reservation listeners */
+
+    $("#reservation-form").addEventListener(
+        "submit",
+        handleReservation
+    );
+
+    $("#cancel-reservation-form").addEventListener(
+        "click",
+        closeReservationForm
+    );
+
+    $("#reservation-update-form").addEventListener(
+        "submit",
+        handleReservationUpdate
+    );
+
+    $("#cancel-reservation-update").addEventListener(
+        "click",
+        closeReservationUpdateForm
+    );
 
     $("#reservations-list").addEventListener("click", (event) => {
-        const button = event.target.closest('button[data-action="cancel-reservation"]');
+        const button = event.target.closest(
+            "button[data-action]"
+        );
+
         if (!button) return;
 
-        cancelReservation(button.dataset.id);
+        const action = button.dataset.action;
+        const id = button.dataset.id;
+
+        if (action === "cancel-reservation") {
+            cancelReservation(id);
+        }
+
+        if (action === "edit-reservation") {
+            openReservationUpdateForm(
+                id,
+                Number(button.dataset.seats)
+            );
+        }
     });
 
-    $("#inspect-jwt-btn").addEventListener("click", inspectJwt);
-    $("#tamper-jwt-btn").addEventListener("click", tamperJwt);
+    /* Admin listeners */
+
+    $("#admin-user-form").addEventListener(
+        "submit",
+        handleAdminUserUpdate
+    );
+
+    $("#cancel-admin-user-form").addEventListener(
+        "click",
+        closeAdminUserForm
+    );
+
+    $("#users-list").addEventListener("click", (event) => {
+        const button = event.target.closest(
+            "button[data-action]"
+        );
+
+        if (!button) return;
+
+        const action = button.dataset.action;
+        const id = button.dataset.id;
+
+        if (action === "edit-user") {
+            const user = allUsers.find(
+                (item) => String(item.id) === String(id)
+            );
+
+            if (user) {
+                openAdminUserForm(user);
+            }
+        }
+
+        if (action === "delete-user") {
+            deleteUser(id);
+        }
+    });
+
+    /* JWT listeners */
+
+    $("#inspect-jwt-btn").addEventListener(
+        "click",
+        inspectJwt
+    );
+
+    $("#tamper-jwt-btn").addEventListener(
+        "click",
+        tamperJwt
+    );
 }
 
 /* -------------------- Start application -------------------- */
