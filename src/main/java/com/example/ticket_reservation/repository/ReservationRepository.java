@@ -1,6 +1,7 @@
 package com.example.ticket_reservation.repository;
 
 import com.example.ticket_reservation.model.Reservation;
+import com.example.ticket_reservation.model.ReservationStatus;
 
 import org.springframework.data.mongodb.repository.MongoRepository;
 
@@ -13,4 +14,6 @@ public interface ReservationRepository extends MongoRepository<Reservation, Stri
     List<Reservation> findByEventId(String eventId);
 
     boolean existsByEventId(String eventId);
+
+    boolean existsByCustomerAndStatus(String customer, ReservationStatus status);
 }

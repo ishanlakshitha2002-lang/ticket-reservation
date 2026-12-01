@@ -4,13 +4,16 @@ import com.example.ticket_reservation.dto.AuthResponse;
 import com.example.ticket_reservation.dto.LoginRequest;
 import com.example.ticket_reservation.dto.RegisterRequest;
 import com.example.ticket_reservation.dto.UserResponse;
+import com.example.ticket_reservation.dto.UserUpdateRequest;
 
 import com.example.ticket_reservation.exception.ApiException;
 
 import com.example.ticket_reservation.model.AppUser;
+import com.example.ticket_reservation.model.ReservationStatus;
 import com.example.ticket_reservation.model.Role;
 
 import com.example.ticket_reservation.repository.UserRepository;
+import com.example.ticket_reservation.repository.ReservationRepository;
 
 import com.example.ticket_reservation.security.JwtService;
 
@@ -32,23 +35,22 @@ import org.springframework.beans.factory.annotation.Value;
 public class AuthService {
 
     private final UserRepository userRepository;
-
+    private final ReservationRepository reservationRepository;
     private final PasswordEncoder passwordEncoder;
-
     private final AuthenticationManager authenticationManager;
-
     private final JwtService jwtService;
-
     private final long jwtExpirationMs;
 
     public AuthService(
-        UserRepository userRepository,
-        PasswordEncoder passwordEncoder,
-        AuthenticationManager authenticationManager,
-        JwtService jwtService,
-        @Value("${app.jwt.expiration-ms}") long jwtExpirationMs) {
+            UserRepository userRepository,
+            ReservationRepository reservationRepository,
+            PasswordEncoder passwordEncoder,
+            AuthenticationManager authenticationManager,
+            JwtService jwtService,
+            @Value("${app.jwt.expiration-ms}") long jwtExpirationMs) {
 
         this.userRepository = userRepository;
+        this.reservationRepository = reservationRepository;
         this.passwordEncoder = passwordEncoder;
         this.authenticationManager = authenticationManager;
         this.jwtService = jwtService;
@@ -58,48 +60,30 @@ public class AuthService {
     // Register a new customer
     public UserResponse register(RegisterRequest request) {
 
-        // Check whether username already exists
         if (userRepository.findByUsername(request.username()).isPresent()) {
-
             throw new ApiException(
                     HttpStatus.CONFLICT,
                     "Username already exists"
             );
         }
 
-        // Public registration is allowed only for customers
         if (request.role() != Role.CUSTOMER) {
-
             throw new ApiException(
                     HttpStatus.FORBIDDEN,
                     "Public registration is only allowed for CUSTOMER role"
             );
         }
 
-        // Create a new user
         AppUser user = new AppUser();
 
         user.setUsername(request.username());
-
-        // Encrypt password using BCrypt
-        user.setPassword(
-                passwordEncoder.encode(request.password())
-        );
-
+        user.setPassword(passwordEncoder.encode(request.password()));
         user.setFullName(request.fullName());
-
         user.setRole(Role.CUSTOMER);
 
-        // Save user in MongoDB
         AppUser savedUser = userRepository.save(user);
 
-        // Return user details without password
-        return new UserResponse(
-                savedUser.getId(),
-                savedUser.getUsername(),
-                savedUser.getFullName(),
-                savedUser.getRole().name()
-        );
+        return toUserResponse(savedUser);
     }
 
     // Login an existing user
@@ -107,7 +91,6 @@ public class AuthService {
 
         try {
 
-            // Authenticate username and password
             Authentication authentication =
                     authenticationManager.authenticate(
                             new UsernamePasswordAuthenticationToken(
@@ -116,14 +99,11 @@ public class AuthService {
                             )
                     );
 
-            // Get authenticated user details
             UserDetails userDetails =
                     (UserDetails) authentication.getPrincipal();
 
-            // Generate JWT token
             String token = jwtService.generateToken(userDetails);
 
-            // Get user information from MongoDB
             AppUser user = userRepository.findByUsername(
                     request.username()
             ).orElseThrow(() ->
@@ -133,15 +113,14 @@ public class AuthService {
                     )
             );
 
-            // Return JWT token and user details
             return new AuthResponse(
-                token,
-                "Bearer",
-                jwtExpirationMs,
-                user.getUsername(),
-                user.getFullName(),
-                user.getRole().name()
-        );
+                    token,
+                    "Bearer",
+                    jwtExpirationMs,
+                    user.getUsername(),
+                    user.getFullName(),
+                    user.getRole().name()
+            );
 
         } catch (BadCredentialsException ex) {
 
@@ -150,5 +129,84 @@ public class AuthService {
                     "Invalid username or password"
             );
         }
+    }
+
+    // Update an existing user (ADMIN)
+    public UserResponse updateUser(
+            String userId,
+            UserUpdateRequest request) {
+
+        AppUser user = userRepository.findById(userId)
+                .orElseThrow(() ->
+                        new ApiException(
+                                HttpStatus.NOT_FOUND,
+                                "User not found"
+                        )
+                );
+
+        user.setFullName(request.fullName());
+        user.setRole(request.role());
+
+        // Update password only when a new password is provided
+        if (request.password() != null
+                && !request.password().isBlank()) {
+
+            user.setPassword(
+                    passwordEncoder.encode(request.password())
+            );
+        }
+
+        AppUser updatedUser = userRepository.save(user);
+
+        return toUserResponse(updatedUser);
+    }
+
+    // Delete a user (ADMIN)
+    public void deleteUser(
+            String userId,
+            String currentUsername) {
+
+        AppUser user = userRepository.findById(userId)
+                .orElseThrow(() ->
+                        new ApiException(
+                                HttpStatus.NOT_FOUND,
+                                "User not found"
+                        )
+                );
+
+        // Prevent an admin from deleting their own account
+        if (user.getUsername().equals(currentUsername)) {
+            throw new ApiException(
+                    HttpStatus.FORBIDDEN,
+                    "You cannot delete your own account"
+            );
+        }
+
+        // Prevent deletion when the user has confirmed reservations
+        boolean hasConfirmedReservations =
+                reservationRepository.existsByCustomerAndStatus(
+                        user.getUsername(),
+                        ReservationStatus.CONFIRMED
+                );
+
+        if (hasConfirmedReservations) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "Cannot delete user because confirmed reservations exist"
+            );
+        }
+
+        userRepository.delete(user);
+    }
+
+    // Convert AppUser into UserResponse
+    private UserResponse toUserResponse(AppUser user) {
+
+        return new UserResponse(
+                user.getId(),
+                user.getUsername(),
+                user.getFullName(),
+                user.getRole().name()
+        );
     }
 }

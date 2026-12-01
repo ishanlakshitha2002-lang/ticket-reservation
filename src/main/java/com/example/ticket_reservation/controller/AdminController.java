@@ -1,10 +1,14 @@
 package com.example.ticket_reservation.controller;
 
-import com.example.ticket_reservation.dto.StatsResponse;
 import com.example.ticket_reservation.dto.UserResponse;
+import com.example.ticket_reservation.dto.UserUpdateRequest;
 import com.example.ticket_reservation.service.AdminService;
+import com.example.ticket_reservation.service.AuthService;
+
+import jakarta.validation.Valid;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -14,24 +18,52 @@ import java.util.List;
 public class AdminController {
 
     private final AdminService adminService;
+    private final AuthService authService;
 
-    public AdminController(AdminService adminService) {
+    public AdminController(
+            AdminService adminService,
+            AuthService authService) {
+
         this.adminService = adminService;
+        this.authService = authService;
     }
 
     // Get all users
     @GetMapping("/users")
     public ResponseEntity<List<UserResponse>> getAllUsers() {
+
+        return ResponseEntity.ok(adminService.getAllUsers());
+    }
+
+    // Update user details
+    @PutMapping("/users/{id}")
+    public ResponseEntity<UserResponse> updateUser(
+            @PathVariable String id,
+            @Valid @RequestBody UserUpdateRequest request) {
+
         return ResponseEntity.ok(
-                adminService.getAllUsers()
+                authService.updateUser(id, request)
         );
     }
 
-    // Get system statistics
-    @GetMapping("/stats")
-    public ResponseEntity<StatsResponse> getStatistics() {
-        return ResponseEntity.ok(
-                adminService.getStatistics()
+    // Delete a user
+    @DeleteMapping("/users/{id}")
+    public ResponseEntity<Void> deleteUser(
+            @PathVariable String id,
+            Authentication authentication) {
+
+        authService.deleteUser(
+                id,
+                authentication.getName()
         );
+
+        return ResponseEntity.noContent().build();
+    }
+
+    // Get admin dashboard statistics
+    @GetMapping("/stats")
+    public ResponseEntity<?> getStatistics() {
+
+        return ResponseEntity.ok(adminService.getStatistics());
     }
 }
