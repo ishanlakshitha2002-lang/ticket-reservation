@@ -61,13 +61,10 @@ public class SecurityConfig {
                 ).permitAll()
 
                 // Public authentication endpoints
-                .requestMatchers("/api/auth/**").permitAll()
-
-                // Public event viewing
                 .requestMatchers(
-                    HttpMethod.GET,
-                    "/api/events",
-                    "/api/events/**"
+                        HttpMethod.POST,
+                        "/api/auth/register",
+                        "/api/auth/login"
                 ).permitAll()
 
                 // Event management
